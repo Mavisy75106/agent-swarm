@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 智能體蜂群模擬器</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0e17;--surface:#131a2b;--border:#1e2a45;
+  --text:#c8d6e5;--text-dim:#576574;
+  --accent:#0abdc6;--accent2:#f368e0;--accent3:#ff9f43;
+  --accent4:#ee5a24;--accent5:#6c5ce7;
+}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;overflow-x:hidden}
+#app{display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+header h1{font-size:1.2rem;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;display:flex;align-items:center;gap:8px}
+header h1 span{font-size:1.4rem}
+.stats-bar{display:flex;gap:16px;flex-wrap:wrap}
+.stat{display:flex;flex-direction:column;align-items:center;min-width:60px}
+.stat .val{font-size:1.1rem;font-weight:700;color:var(--accent)}
+.stat .lbl{font-size:.65rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px}
+#main{display:flex;flex:1;overflow:hidden}
+#canvas-wrap{flex:1;position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#sidebar{width:300px;background:var(--surface);border-left:1px solid var(--border);overflow-y:auto;flex-shrink:0;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:12px}
+.panel h3{font-size:.8rem;text-transform:uppercase;color:var(--text-dim);margin-bottom:8px;letter-spacing:.5px}
+.agent-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;margin:3px;border:1px solid var(--border);border-radius:6px;background:rgba(255,255,255,.04);color:var(--text);cursor:pointer;font-size:.8rem;transition:all .2s}
+.agent-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.agent-btn .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.agent-btn.worker{border-color:var(--accent)}.agent-btn.worker .dot{background:var(--accent)}
+.agent-btn.explorer{border-color:var(--accent2)}.agent-btn.explorer .dot{background:var(--accent2)}
+.agent-btn.coordinator{border-color:var(--accent3)}.agent-btn.coordinator .dot{background:var(--accent3)}
+.agent-btn.scavenger{border-color:var(--accent4)}.agent-btn.scavenger .dot{background:var(--accent4)}
+.agent-btn.guardian{border-color:var(--accent5)}.agent-btn.guardian .dot{background:var(--accent5)}
+.slider-group{display:flex;flex-direction:column;gap:4px}
+.slider-group label{display:flex;justify-content:space-between;font-size:.75rem;color:var(--text-dim)}
+.slider-group input[type=range]{width:100%;accent-color:var(--accent);height:4px}
+.action-btn{width:100%;padding:10px;border:none;border-radius:8px;font-size:.85rem;font-weight:600;cursor:pointer;transition:all .2s;margin-bottom:6px}
+.action-btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.action-btn.primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(10,189,198,.3)}
+.action-btn.danger{background:rgba(238,90,36,.2);color:var(--accent4);border:1px solid var(--accent4)}
+.action-btn.danger:hover{background:rgba(238,90,36,.3)}
+.action-btn.secondary{background:rgba(255,255,255,.05);color:var(--text);border:1px solid var(--border)}
+.action-btn.secondary:hover{background:rgba(255,255,255,.1)}
+#log{flex:1;min-height:80px;max-height:160px;overflow-y:auto;font-family:'SF Mono',Consolas,monospace;font-size:.7rem;color:var(--text-dim);padding:8px;background:rgba(0,0,0,.3);border-radius:6px;line-height:1.6}
+#log .log-entry{border-bottom:1px solid rgba(255,255,255,.03);padding:2px 0}
+#log .log-entry .ts{color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.legend-item{display:flex;align-items:center;gap:4px;font-size:.7rem;color:var(--text-dim)}
+.legend-item .dot{width:6px;height:6px;border-radius:50%}
+#tooltip{position:absolute;pointer-events:none;background:rgba(19,26,43,.95);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:.75rem;display:none;z-index:100;backdrop-filter:blur(8px)}
+#tooltip .tt-name{font-weight:600;color:var(--accent)}
+#tooltip .tt-info{color:var(--text-dim);margin-top:2px}
+#task-indicator{position:absolute;top:12px;right:12px;background:rgba(19,26,43,.9);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:.75rem;backdrop-filter:blur(8px);z-index:10}
+#task-indicator .task-label{color:var(--accent3);font-weight:600}
+@media(max-width:768px){
+  #sidebar{width:240px;padding:10px}
+  header h1{font-size:1rem}
+  .stats-bar{gap:8px}
+}
+@media(max-width:600px){
+  #main{flex-direction:column}
+  #sidebar{width:100%;max-height:40vh;border-left:none;border-top:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span>🤖</span> AI 智能體蜂群模擬器</h1>
+    <div class="stats-bar">
+      <div class="stat"><span class="val" id="st-agents">0</span><span class="lbl">智能體</span></div>
+      <div class="stat"><span class="val" id="st-tasks">0</span><span class="lbl">任務完成</span></div>
+      <div class="stat"><span class="val" id="st-eco">0</span><span class="lbl">資源</span></div>
+      <div class="stat"><span class="val" id="st-gen">0</span><span class="lbl">回合</span></div>
+      <div class="stat"><span class="val" id="st-coop">0</span><span class="lbl">協作次數</span></div>
+    </div>
+  </header>
+  <div id="main">
+    <div id="canvas-wrap">
+      <canvas id="canvas"></canvas>
+      <div id="tooltip"><div class="tt-name"></div><div class="tt-info"></div></div>
+      <div id="task-indicator">🎯 <span class="task-label">探索模式</span></div>
+    </div>
+    <div id="sidebar">
+      <div class="panel">
+        <h3>🧬 新增智能體</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          <button class="agent-btn worker" onclick="addAgent('worker')"><span class="dot"></span>工人</button>
+          <button class="agent-btn explorer" onclick="addAgent('explorer')"><span class="dot"></span>探測員</button>
+          <button class="agent-btn coordinator" onclick="addAgent('coordinator')"><span class="dot"></span>協調員</button>
+          <button class="agent-btn scavenger" onclick="addAgent('scavenger')"><span class="dot"></span>拾荒者</button>
+          <button class="agent-btn guardian" onclick="addAgent('guardian')"><span class="dot"></span>保衛者</button>
+        </div>
+        <div class="legend" style="margin-top:8px">
+          <div class="legend-item"><span class="dot" style="background:var(--accent)"></span>工人 - 收集資源</div>
+          <div class="legend-item"><span class="dot" style="background:var(--accent2)"></span>探測員 - 探索區域</div>
+          <div class="legend-item"><span class="dot" style="background:var(--accent3)"></span>協調員 - 優化路徑</div>
+          <div class="legend-item"><span class="dot" style="background:var(--accent4)"></span>拾荒者 - 清理廢料</div>
+          <div class="legend-item"><span class="dot" style="background:var(--accent5)"></span>保衛者 - 保護基地</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>⚙️ 參數控制</h3>
+        <div class="slider-group">
+          <label><span>感知範圍</span><span id="v-range">100</span></label>
+          <input type="range" id="s-range" min="30" max="250" value="100" oninput="simParams.perceptionRange=+this.value;document.getElementById('v-range').textContent=this.value">
+        </div>
+        <div class="slider-group">
+          <label><span>最大速度</span><span id="v-speed">3</span></label>
+          <input type="range" id="s-speed" min="1" max="8" value="3" step="0.5" oninput="simParams.maxSpeed=+this.value;document.getElementById('v-speed').textContent=this.value">
+        </div>
+        <div class="slider-group">
+          <label><span>群聚力</span><span id="v-cohesion">1.0</span></label>
+          <input type="range" id="s-cohesion" min="0" max="3" value="1" step="0.1" oninput="simParams.cohesion=+this.value;document.getElementById('v-cohesion').textContent=this.value">
+        </div>
+        <div class="slider-group">
+          <label><span>資源生成率</span><span id="v-resp">5</span></label>
+          <input type="range" id="s-resp" min="1" max="20" value="5" oninput="simParams.respawnRate=+this.value;document.getElementById('v-resp').textContent=this.value">
+        </div>
+      </div>
+      <div class="panel">
+        <h3>🎮 控制</h3>
+        <button class="action-btn primary" onclick="startSimulation()">▶️ 開始模擬</button>
+        <button class="action-btn secondary" onclick="pauseSimulation()">⏸️ 暫停</button>
+        <button class="action-btn secondary" onclick="resetSimulation()">🔄 重置</button>
+        <button class="action-btn secondary" onclick="randomizeAgents()">🎲 隨機生成 20</button>
+        <button class="action-btn danger" onclick="triggerCrisis()">💥 觸發危機事件</button>
+      </div>
+      <div class="panel" style="flex:1;display:flex;flex-direction:column;min-height:0">
+        <h3>📋 事件日誌</h3>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ============ CONFIG ============
+const simParams = { perceptionRange: 100, maxSpeed: 3, cohesion: 1.0, respawnRate: 5 };
+let agents = [], resources = [], obstacles = [], particles = [], taskQueue = [];
+let running = false, gen = 0, tasksCompleted = 0, ecoResources = 0, coopCount = 0;
+let canvas, ctx, W, H, lastTime = 0, animId = null;
+let hoveredAgent = null;
+
+const COLORS = {
+  worker: '#0abdc6', explorer: '#f368e0', coordinator: '#ff9f43',
+  scavenger: '#ee5a24', guardian: '#6c5ce7',
+  resource: '#2ecc71', obstacle: '#636e72', particle: '#dfe6e9'
+};
+
+const TYPES = {
+  worker: { speed: 2, perception: 80, mass: 1, icon: '🔧', desc: '收集資源送回基地' },
+  explorer: { speed: 3.5, perception: 150, mass: 0.7, icon: '🔍', desc: '探索未知區域並標記' },
+  coordinator: { speed: 1.5, perception: 200, mass: 1.3, icon: '📡', desc: '協調蜂群行動路徑' },
+  scavenger: { speed: 4, perception: 60, mass: 0.5, icon: '🧹', desc: '清理廢料恢復環境' },
+  guardian: { speed: 2.5, perception: 120, mass: 1.8, icon: '🛡️', desc: '保護基地和資源' }
+};
+
+// ============ INIT ============
+window.addEventListener('DOMContentLoaded', () => {
+  canvas = document.getElementById('canvas');
+  ctx = canvas.getContext('2d');
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('touchmove', onTouchMove, { passive: true });
+  canvas.addEventListener('mouseleave', () => { hoveredAgent = null; hideTooltip(); });
+  generateObstacles();
+  spawnInitialResources(15);
+  render();
+});
+
+function resizeCanvas() {
+  const wrap = document.getElementById('canvas-wrap');
+  W = canvas.width = wrap.clientWidth * (window.devicePixelRatio || 1);
+  H = canvas.height = wrap.clientHeight * (window.devicePixelRatio || 1);
+  canvas.style.width = wrap.clientWidth + 'px';
+  canvas.style.height = wrap.clientHeight + 'px';
+}
+
+// ============ OBSTACLES & RESOURCES ============
+function generateObstacles() {
+  obstacles = [];
+  for (let i = 0; i < 12; i++) {
+    const pad = 100;
+    obstacles.push({
+      x: pad + Math.random() * (W - 2 * pad),
+      y: pad + Math.random() * (H - 2 * pad),
+      r: 20 + Math.random() * 40,
+      type: Math.random() > 0.7 ? 'crater' : 'rock'
+    });
+  }
+}
+
+function spawnInitialResources(n) {
+  for (let i = 0; i < n; i++) spawnResource();
+}
+
+function spawnResource() {
+  const pad = 60;
+  resources.push({
+    x: pad + Math.random() * (W - 2 * pad),
+    y: pad + Math.random() * (H - 2 * pad),
+    amount: 10 + Math.floor(Math.random() * 30),
+    maxAmount: 40,
+    pulse: Math.random() * Math.PI * 2
+  });
+}
+
+function spawnObstacleResource() {
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    for (let j = 0; j < 3; j++) {
+      resources.push({
+        x: o.x + o.r + 10 + Math.random() * 30,
+        y: o.y + (Math.random() - 0.5) * o.r * 2,
+        amount: 5 + Math.floor(Math.random() * 15),
+        maxAmount: 20,
+        pulse: Math.random() * Math.PI * 2
+      });
+    }
+  }
+}
+
+// ============ AGENTS ============
+function createAgent(type, x, y) {
+  const def = TYPES[type];
+  return {
+    id: Math.random().toString(36).substr(2, 6),
+    type, x: x || W / 2 + (Math.random() - 0.5) * 200,
+    y: y || H / 2 + (Math.random() - 0.5) * 200,
+    vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2,
+    speed: def.speed * (0.8 + Math.random() * 0.4),
+    perception: def.perception,
+    mass: def.mass, icon: def.icon, desc: def.desc,
+    carrying: 0, maxCarry: type === 'worker' ? 8 : (type === 'coordinator' ? 5 : 3),
+    energy: 100, target: null, task: null,
+    trail: [], baseColor: COLORS[type],
+    mood: 'neutral', moodTimer: 0,
+    collaborationCooldown: 0
+  };
+}
+
+function addAgent(type) {
+  agents.push(createAgent(type));
+  logEvent(`新增 ${TYPES[type].icon} ${type} 智能體`);
+  updateStats();
+}
+
+function randomizeAgents() {
+  const types = Object.keys(TYPES);
+  for (let i = 0; i < 20; i++) {
+    agents.push(createAgent(types[Math.floor(Math.random() * types.length)]));
+  }
+  logEvent(`🎲 隨機生成 20 個智能體`);
+  updateStats();
+}
+
+// ============ SIMULATION ============
+function startSimulation() {
+  if (running) return;
+  running = true;
+  lastTime = performance.now();
+  simulate();
+}
+
+function pauseSimulation() { running = false; if (animId) cancelAnimationFrame(animId); animId = null; }
+
+function resetSimulation() {
+  pauseSimulation();
+  agents = []; resources = []; particles = []; taskQueue = [];
+  gen = 0; tasksCompleted = 0; ecoResources = 0; coopCount = 0;
+  generateObstacles();
+  spawnInitialResources(15);
+  logEvent('🔄 模擬重置');
+  updateStats();
+  render();
+}
+
+function triggerCrisis() {
+  spawnObstacleResource();
+  logEvent('💥 危機事件！基地附近出現大量資源！');
+  agents.forEach(a => { a.mood = 'urgent'; a.moodTimer = 180; });
+}
+
+function simulate() {
+  if (!running) return;
+  const now = performance.now();
+  const dt = Math.min((now - lastTime) / 16.67, 3);
+  lastTime = now;
+
+  gen++;
+
+  // Respawn resources
+  if (gen % Math.max(1, Math.floor(60 / simParams.respawnRate)) === 0 && resources.length < 60) {
+    spawnResource();
+  }
+
+  // Update agents
+  agents.forEach(agent => updateAgent(agent, dt));
+
+  // Update particles
+  particles = particles.filter(p => { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; p.vy *= 0.98; return p.life > 0; });
+
+  // Trail decay
+  agents.forEach(a => {
+    a.trail.push({ x: a.x, y: a.y });
+    if (a.trail.length > 30) a.trail.shift();
+  });
+
+  updateStats();
+  render();
+  animId = requestAnimationFrame(simulate);
+}
+
+function updateAgent(a, dt) {
+  const neighbors = agents.filter(o => o !== a && dist(a, o) < a.perception);
+  let ax = 0, ay = 0;
+
+  // Cohesion - move toward center of mass
+  if (neighbors.length > 0 && simParams.cohesion > 0) {
+    let cx = 0, cy = 0;
+    neighbors.forEach(n => { cx += n.x; cy += n.y; });
+    cx /= neighbors.length; cy /= neighbors.length;
+    ax += (cx - a.x) * 0.01 * simParams.cohesion;
+    ay += (cy - a.y) * 0.01 * simParams.cohesion;
+  }
+
+  // Separation
+  neighbors.forEach(n => {
+    const d = dist(a, n);
+    if (d < 30 && d > 0) {
+      ax += (a.x - n.x) / d * 0.5;
+      ay += (a.y - n.y) / d * 0.5;
+    }
+  });
+
+  // Behavior-specific logic
+  switch (a.type) {
+    case 'worker':
+      updateWorker(a, dt);
+      break;
+    case 'explorer':
+      updateExplorer(a, dt, neighbors);
+      break;
+    case 'coordinator':
+      updateCoordinator(a, dt, neighbors);
+      break;
+    case 'scavenger':
+      updateScavenger(a, dt);
+      break;
+    case 'guardian':
+      updateGuardian(a, dt);
+      break;
+  }
+
+  // Apply force
+  a.vx += ax * dt;
+  a.vy += ay * dt;
+
+  // Clamp speed
+  const spd = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
+  const max = a.speed * simParams.maxSpeed;
+  if (spd > max) { a.vx = a.vx / spd * max; a.vy = a.vy / spd * max; }
+
+  // Move
+  a.x += a.vx * dt;
+  a.y += a.vy * dt;
+
+  // Bounce off walls
+  if (a.x < 10) { a.x = 10; a.vx *= -0.8; }
+  if (a.x > W - 10) { a.x = W - 10; a.vx *= -0.8; }
+  if (a.y < 10) { a.y = 10; a.vy *= -0.8; }
+  if (a.y > H - 10) { a.y = H - 10; a.vy *= -0.8; }
+
+  // Avoid obstacles
+  obstacles.forEach(o => {
+    const d = dist(a, o);
+    if (d < o.r + 20 && d > 0) {
+      a.vx += (a.x - o.x) / d * 0.3;
+      a.vy += (a.y - o.y) / d * 0.3;
+    }
+  });
+
+  // Energy regen
+  a.energy = Math.min(100, a.energy + 0.05 * dt);
+
+  // Mood timer
+  if (a.moodTimer > 0) { a.moodTimer -= dt; if (a.moodTimer <= 0) a.mood = 'neutral'; }
+
+  // Collaboration cooldown
+  if (a.collaborationCooldown > 0) a.collaborationCooldown -= dt;
+
+  // Check for collaboration between different types
+  if (a.collaborationCooldown <= 0 && neighbors.length > 0) {
+    const otherTypes = neighbors.filter(n => n.type !== a.type && n.collaborationCooldown <= 0);
+    if (otherTypes.length > 0) {
+      const partner = otherTypes[Math.floor(Math.random() * otherTypes.length)];
+      const d = dist(a, partner);
+      if (d < 40) {
+        cooperate(a, partner);
+        a.collaborationCooldown = 120;
+        partner.collaborationCooldown = 120;
+      }
+    }
+  }
+}
+
+function updateWorker(a, dt) {
+  // Find nearest resource
+  if (!a.target || a.carrying >= a.maxCarry) {
+    let nearest = null, minD = Infinity;
+    resources.forEach(r => {
+      if (r.amount <= 0) return;
+      const d = dist(a, r);
+      if (d < minD) { minD = d; nearest = r; }
+    });
+    a.target = nearest;
+  }
+
+  if (a.target && a.target.amount > 0) {
+    const d = dist(a, a.target);
+    if (d < 15) {
+      // Collect
+      const take = Math.min(2, a.target.amount, a.maxCarry - a.carrying);
+      if (take > 0) { a.target.amount -= take; a.carrying += take; }
+      spawnParticles(a.x, a.y, COLORS.resource, 3);
+    } else {
+      // Move toward target
+      const angle = Math.atan2(a.target.y - a.y, a.target.x - a.x);
+      a.vx += Math.cos(angle) * 0.1;
+      a.vy += Math.sin(angle) * 0.1;
+    }
+  }
+
+  // Return to center if carrying
+  if (a.carrying > 0) {
+    const cx = W / 2, cy = H / 2;
+    const d = dist(a, { x: cx, y: cy });
+    if (d < 50) {
+      // Deposit
+      ecoResources += a.carrying;
+      tasksCompleted++;
+      spawnParticles(a.x, a.y, COLORS.resource, 8);
+      logEvent(`📦 ${a.icon} 工人回傳 ${a.carrying} 單位資源 (總計: ${ecoResources})`);
+      a.carrying = 0;
+      a.target = null;
+    } else {
+      const angle = Math.atan2(cy - a.y, cx - a.x);
+      a.vx += Math.cos(angle) * 0.08;
+      a.vy += Math.sin(angle) * 0.08;
+    }
+  }
+}
+
+function updateExplorer(a, dt, neighbors) {
+  // Explore: move in wandering pattern, mark discovered areas
+  if (!a.task || gen % 200 === 0) {
+    // Find unexplored edge area
+    const corners = [
+      { x: 60, y: 60 }, { x: W - 60, y: 60 },
+      { x: 60, y: H - 60 }, { x: W - 60, y: H - 60 },
+      { x: W / 2, y: 60 }, { x: W / 2, y: H - 60 },
+      { x: 60, y: H / 2 }, { x: W - 60, y: H / 2 }
+    ];
+    a.task = corners[Math.floor(Math.random() * corners.length)];
+  }
+  if (a.task) {
+    const angle = Math.atan2(a.task.y - a.y, a.task.x - a.x);
+    const d = dist(a, a.task);
+    if (d < 30) {
+      a.task = null;
+      spawnParticles(a.x, a.y, '#ff9f43', 6);
+    } else {
+      a.vx += Math.cos(angle) * 0.08;
+      a.vy += Math.sin(angle) * 0.08;
+    }
+  }
+}
+
+function updateCoordinator(a, dt, neighbors) {
+  // Coordinator: attracts nearby agents toward their tasks
+  if (neighbors.length > 0 && gen % 60 === 0) {
+    const target = { x: W / 2 + (Math.random() - 0.5) * 200, y: H / 2 + (Math.random() - 0.5) * 200 };
+    const angle = Math.atan2(target.y - a.y, target.x - a.x);
+    a.vx += Math.cos(angle) * 0.15;
+    a.vy += Math.sin(angle) * 0.15;
+
+    // Attract nearby workers
+    neighbors.forEach(n => {
+      if (n.type === 'worker' && dist(a, n) < 80) {
+        const d = dist(a, n);
+        n.vx += (a.x - n.x) / d * 0.3;
+        n.vy += (a.y - n.y) / d * 0.3;
+      }
+    });
+  } else {
+    // Patrol
+    const angle = gen * 0.01;
+    a.vx += Math.cos(angle) * 0.02;
+    a.vy += Math.sin(angle) * 0.02;
+  }
+}
+
+function updateScavenger(a, dt) {
+  // Scavenger: find and remove obstacles (represented as debris)
+  if (!a.target) {
+    let nearest = null, minD = Infinity;
+    obstacles.forEach(o => {
+      const d = dist(a, o);
+      if (d < minD && d < 300) { minD = d; nearest = o; }
+    });
+    a.target = nearest;
+  }
+  if (a.target) {
+    const d = dist(a, a.target);
+    if (d < a.target.r) {
+      // "Clean" the obstacle
+      a.target.r *= 0.95;
+      if (a.target.r < 5) {
+        spawnParticles(a.target.x, a.target.y, '#636e72', 10);
+        logEvent(`🧹 ${a.icon} 清除了障礙物！`);
+        a.target = null;
+      }
+    } else {
+      const angle = Math.atan2(a.target.y - a.y, a.target.x - a.x);
+      a.vx += Math.cos(angle) * 0.12;
+      a.vy += Math.sin(angle) * 0.12;
+    }
+  }
+}
+
+function updateGuardian(a, dt) {
+  // Guardian: stay near base and protect resources
+  const base = { x: W / 2, y: H / 2 };
+  const d = dist(a, base);
+  const baseRadius = 80;
+
+  if (d > baseRadius) {
+    const angle = Math.atan2(base.y - a.y, base.x - a.x);
+    a.vx += Math.cos(angle) * 0.05;
+    a.vy += Math.sin(angle) * 0.05;
+  } else {
+    // Patrol around base
+    const angle = gen * 0.03;
+    a.vx += Math.cos(angle + Math.PI / 2) * 0.03;
+    a.vy += Math.sin(angle + Math.PI / 2) * 0.03;
+  }
+
+  // Protect nearby resources from being depleted
+  resources.forEach(r => {
+    const d = dist(a, r);
+    if (d < 60 && r.amount <= 5) {
+      // Shield nearby resources
+      r.amount = Math.min(r.maxAmount, r.amount + 0.1);
+      spawnParticles(r.x, r.y, COLORS.guardian, 1);
+    }
+  });
+}
+
+function cooperate(a, b) {
+  coopCount++;
+  const types = [a.type, b.type].join('+');
+  const messages = {
+    'worker+explorer': `${a.icon}+${b.icon} 協作：探測資源並收集！`,
+    'worker+coordinator': `${a.icon}+${b.icon} 協作：優化收集路徑！`,
+    'explorer+coordinator': `${a.icon}+${b.icon} 協作：地圖標記完成！`,
+    'scavenger+guardian': `${a.icon}+${b.icon} 協作：清障並建立防線！`,
+    'worker+scavenger': `${a.icon}+${b.icon} 協作：邊清理邊收集！`,
+    'explorer+worker': `${a.icon}+${b.icon} 協作：先探險後收集！`,
+    'coordinator+guardian': `${a.icon}+${b.icon} 協作：安全路徑規劃！`,
+    'coordinator+explorer': `${a.icon}+${b.icon} 協作：擴展探索網絡！`,
+    'guardian+scavenger': `${a.icon}+${b.icon} 協作：清理並保護！`,
+    'worker+worker': `${a.icon}+${b.icon} 協作：雙人收集任務！`,
+    'explorer+explorer': `${a.icon}+${b.icon} 協作：聯合探險！`,
+    'coordinator+coordinator': `${a.icon}+${b.icon} 協作：蜂群優化！`,
+    'scavenger+scavenger': `${a.icon}+${b.icon} 協作：大規模清障！`,
+    'guardian+guardian': `${a.icon}+${b.icon} 協作：防禦陣線！`,
+  };
+  logEvent(`🤝 協作 [${types}]: ${messages[types] || '智能體間協作完成！'}`);
+  spawnParticles((a.x + b.x) / 2, (a.y + b.y) / 2, '#ff9f43', 8);
+}
+
+// ============ PARTICLES ============
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 3;
+    particles.push({
+      x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      life: 30 + Math.random() * 30, maxLife: 60,
+      color, size: 2 + Math.random() * 3
+    });
+  }
+}
+
+// ============ RENDER ============
+function render() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Background grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  const gridSize = 40 * (window.devicePixelRatio || 1);
+  for (let x = 0; x < W; x += gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // Base zone
+  const baseR = 80 * (window.devicePixelRatio || 1);
+  const gradient = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, baseR);
+  gradient.addColorStop(0, 'rgba(10,189,198,0.1)');
+  gradient.addColorStop(1, 'rgba(10,189,198,0)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, baseR, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(10,189,198,0.3)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, baseR, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // Base label
+  ctx.fillStyle = 'rgba(10,189,198,0.6)';
+  ctx.font = `${14 * (window.devicePixelRatio || 1)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('🏠 基地', W / 2, H / 2 + 5);
+
+  // Obstacles
+  obstacles.forEach(o => {
+    const grd = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+    if (o.type === 'crater') {
+      grd.addColorStop(0, 'rgba(99,110,114,0.6)');
+      grd.addColorStop(1, 'rgba(99,110,114,0)');
+    } else {
+      grd.addColorStop(0, 'rgba(99,110,114,0.5)');
+      grd.addColorStop(1, 'rgba(99,110,114,0)');
+    }
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(99,110,114,0.4)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (o.type === 'crater') {
+      ctx.fillStyle = 'rgba(99,110,114,0.3)';
+      ctx.font = `${12 * (window.devicePixelRatio || 1)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('🕳️', o.x, o.y + 4);
+    }
+  });
+
+  // Resources
+  resources.forEach(r => {
+    if (r.amount <= 0) return;
+    r.pulse += 0.03;
+    const pulseSize = (1 + Math.sin(r.pulse) * 0.15);
+    const alpha = r.amount / r.maxAmount;
+    const size = (6 + r.amount * 0.3) * pulseSize;
+
+    // Glow
+    const rg = ctx.createRadialGradient(r.x, r.y, 0, r.x, r.y, size * 2);
+    rg.addColorStop(0, `rgba(46,204,113,${alpha * 0.4})`);
+    rg.addColorStop(1, 'rgba(46,204,113,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(r.x, r.y, size * 2, 0, Math.PI * 2); ctx.fill();
+
+    // Core
+    ctx.fillStyle = `rgba(46,204,113,${alpha})`;
+    ctx.beginPath(); ctx.arc(r.x, r.y, size, 0, Math.PI * 2); ctx.fill();
+
+    // Amount text
+    if (r.amount > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${alpha * 0.8})`;
+      ctx.font = `bold ${10 * (window.devicePixelRatio || 1)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.floor(r.amount), r.x, r.y + size + 12);
+    }
+  });
+
+  // Agent connections
+  ctx.lineWidth = 1;
+  agents.forEach(a => {
+    agents.forEach(b => {
+      if (b.id <= a.id) return;
+      const d = dist(a, b);
+      if (d < simParams.perceptionRange) {
+        const alpha = (1 - d / simParams.perceptionRange) * 0.15;
+        if (a.type === b.type) {
+          ctx.strokeStyle = `rgba(10,189,198,${alpha})`;
+        } else {
+          ctx.strokeStyle = `rgba(255,159,67,${alpha})`;
+        }
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    });
+  });
+
+  // Agent trails
+  agents.forEach(a => {
+    if (a.trail.length < 2) return;
+    ctx.strokeStyle = a.baseColor + '40';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(a.trail[0].x, a.trail[0].y);
+    for (let i = 1; i < a.trail.length; i++) {
+      ctx.lineTo(a.trail[i].x, a.trail[i].y);
+    }
+    ctx.stroke();
+  });
+
+  // Agents
+  agents.forEach(a => {
+    const isSelected = hoveredAgent === a;
+    const moodColors = { neutral: a.baseColor, urgent: '#ff9f43', excited: '#2ecc71' };
+    const color = moodColors[a.mood] || a.baseColor;
+
+    // Perception range (if hovered)
+    if (isSelected) {
+      ctx.strokeStyle = color + '30';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, a.perception, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Glow
+    const ag = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, 25);
+    ag.addColorStop(0, color + '40');
+    ag.addColorStop(1, color + '00');
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.arc(a.x, a.y, 25, 0, Math.PI * 2); ctx.fill();
+
+    // Body
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    const r = (8 + a.mass * 3) * (window.devicePixelRatio || 1);
+    ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Border
+    ctx.strokeStyle = isSelected ? '#fff' : color + '80';
+    ctx.lineWidth = isSelected ? 2.5 : 1.5;
+    ctx.stroke();
+
+    // Icon
+    ctx.font = `${12 * (window.devicePixelRatio || 1)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(a.icon, a.x, a.y);
+
+    // Carrying indicator
+    if (a.carrying > 0) {
+      ctx.fillStyle = COLORS.resource;
+      ctx.beginPath();
+      ctx.arc(a.x + r + 4, a.y - r - 4, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Energy bar
+    const barW = 20, barH = 3;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(a.x - barW / 2, a.y + r + 6, barW, barH);
+    ctx.fillStyle = a.energy > 30 ? '#2ecc71' : '#e74c3c';
+    ctx.fillRect(a.x - barW / 2, a.y + r + 6, barW * a.energy / 100, barH);
+  });
+
+  // Particles
+  particles.forEach(p => {
+    const alpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Info overlay
+  ctx.fillStyle = 'rgba(200,214,229,0.4)';
+  ctx.font = `${11 * (window.devicePixelRatio || 1)}px sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`回合: ${gen}`, 10, 10);
+  ctx.fillText(`協作: ${coopCount}`, 10, 26);
+  ctx.fillText(`蜂群規模: ${agents.length}`, 10, 42);
+}
+
+// ============ UTILS ============
+function dist(a, b) { return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2); }
+
+function onMouseMove(e) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (window.devicePixelRatio || 1);
+  const my = (e.clientY - rect.top) * (window.devicePixelRatio || 1);
+  hoveredAgent = null;
+  agents.forEach(a => {
+    if (dist({ x: mx, y: my }, a) < 25) hoveredAgent = a;
+  });
+  if (hoveredAgent) showTooltip(e.clientX, e.clientY, hoveredAgent);
+  else hideTooltip();
+}
+
+function onTouchMove(e) {
+  if (e.touches.length > 0) {
+    const t = e.touches[0];
+    const rect = canvas.getBoundingClientRect();
+    const mx = (t.clientX - rect.left) * (window.devicePixelRatio || 1);
+    const my = (t.clientY - rect.top) * (window.devicePixelRatio || 1);
+    hoveredAgent = null;
+    agents.forEach(a => {
+      if (dist({ x: mx, y: my }, a) < 30) hoveredAgent = a;
+    });
+  }
+}
+
+function showTooltip(x, y, a) {
+  const tt = document.getElementById('tooltip');
+  tt.style.display = 'block';
+  tt.style.left = (x + 15) + 'px';
+  tt.style.top = (y - 10) + 'px';
+  tt.querySelector('.tt-name').textContent = `${a.icon} ${a.type} #${a.id}`;
+  tt.querySelector('.tt-info').innerHTML = `${a.desc}<br>攜帶: ${a.carrying}/${a.maxCarry} | 能量: ${Math.floor(a.energy)}%`;
+}
+
+function hideTooltip() { document.getElementById('tooltip').style.display = 'none'; }
+
+function updateStats() {
+  document.getElementById('st-agents').textContent = agents.length;
+  document.getElementById('st-tasks').textContent = tasksCompleted;
+  document.getElementById('st-eco').textContent = ecoResources;
+  document.getElementById('st-gen').textContent = gen;
+  document.getElementById('st-coop').textContent = coopCount;
+}
+
+function logEvent(msg) {
+  const log = document.getElementById('log');
+  const time = Math.floor(gen / 60);
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="ts">[${time}回合]</span> ${msg}`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+  if (log.children.length > 100) log.removeChild(log.firstChild);
+}
+</script>
+</body>
+</html>
